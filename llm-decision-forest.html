@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Latent Grove — LLM Decision Trees</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ember-deep: #8e2419;
+            --ember: #b24231;
+            --bark-dark: #4e3320;
+            --ochre: #985927;
+            --bark: #755131;
+            --copper: #b07a43;
+            --clay: #987c5b;
+            --sand: #cfae85;
+            --night: #162734;
+            --blue: #4d6c85;
+            --paper: #eee3d4;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            min-height: 100%;
+            background: var(--paper);
+        }
+
+        body {
+            color: var(--night);
+            font-family: "DM Mono", monospace;
+            overflow: hidden;
+        }
+
+        button,
+        input {
+            font: inherit;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+        }
+
+        #canvas-container canvas {
+            display: block;
+        }
+
+        .masthead {
+            position: fixed;
+            z-index: 2;
+            top: clamp(22px, 4vw, 52px);
+            left: clamp(22px, 4vw, 58px);
+            max-width: 520px;
+            pointer-events: none;
+        }
+
+        .eyebrow {
+            margin: 0 0 10px;
+            color: var(--ember);
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.24em;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0;
+            font-family: "Instrument Serif", Georgia, serif;
+            font-size: clamp(44px, 7vw, 92px);
+            font-weight: 400;
+            letter-spacing: -0.04em;
+            line-height: 0.82;
+        }
+
+        h1 em {
+            display: block;
+            color: var(--ochre);
+            font-weight: 400;
+        }
+
+        .explanation {
+            margin: 20px 0 0 4px;
+            max-width: 390px;
+            color: rgba(22, 39, 52, 0.68);
+            font-size: 10px;
+            letter-spacing: 0.04em;
+            line-height: 1.7;
+        }
+
+        .panel {
+            position: fixed;
+            z-index: 3;
+            right: clamp(16px, 3vw, 42px);
+            bottom: clamp(16px, 3vw, 38px);
+            width: min(370px, calc(100vw - 32px));
+            padding: 18px;
+            border: 1px solid rgba(78, 51, 32, 0.2);
+            background: rgba(238, 227, 212, 0.86);
+            box-shadow: 0 18px 60px rgba(22, 39, 52, 0.16);
+            backdrop-filter: blur(16px);
+        }
+
+        .generated {
+            margin-bottom: 16px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid rgba(78, 51, 32, 0.14);
+        }
+
+        .micro-label {
+            display: block;
+            margin-bottom: 6px;
+            color: var(--bark);
+            font-size: 8px;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+        }
+
+        #sequence {
+            min-height: 28px;
+            color: var(--ember-deep);
+            font-family: "Instrument Serif", Georgia, serif;
+            font-size: 22px;
+            line-height: 1.2;
+        }
+
+        .control-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px 18px;
+        }
+
+        .control label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            color: rgba(22, 39, 52, 0.76);
+            font-size: 9px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .control output {
+            color: var(--copper);
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 2px;
+            margin: 8px 0;
+            appearance: none;
+            background: rgba(77, 108, 133, 0.34);
+            border-radius: 0;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            width: 11px;
+            height: 11px;
+            appearance: none;
+            border: 1px solid var(--paper);
+            border-radius: 50%;
+            background: var(--ember);
+            cursor: pointer;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 11px;
+            height: 11px;
+            border: 1px solid var(--paper);
+            border-radius: 50%;
+            background: var(--ember);
+            cursor: pointer;
+        }
+
+        .actions {
+            display: grid;
+            grid-template-columns: 1.4fr 1fr 1fr;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        button {
+            min-height: 36px;
+            border: 1px solid rgba(22, 39, 52, 0.28);
+            border-radius: 0;
+            color: var(--night);
+            background: transparent;
+            font-size: 9px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+        }
+
+        button:hover,
+        button:focus-visible {
+            border-color: var(--ember);
+            color: var(--ember-deep);
+            background: rgba(176, 122, 67, 0.12);
+            outline: none;
+        }
+
+        .primary {
+            border-color: var(--ember);
+            background: var(--ember-deep);
+            color: var(--paper);
+        }
+
+        .legend {
+            position: fixed;
+            z-index: 2;
+            left: clamp(22px, 4vw, 58px);
+            bottom: clamp(20px, 3vw, 38px);
+            display: flex;
+            gap: 18px;
+            color: rgba(22, 39, 52, 0.56);
+            font-size: 8px;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            pointer-events: none;
+        }
+
+        .legend span::before {
+            content: "";
+            display: inline-block;
+            width: 16px;
+            height: 1px;
+            margin: 0 7px 3px 0;
+            background: var(--blue);
+        }
+
+        .legend .selected::before {
+            height: 2px;
+            background: var(--ember);
+        }
+
+        @media (max-width: 760px) {
+            body {
+                overflow: auto;
+            }
+
+            .masthead {
+                top: 18px;
+                left: 20px;
+            }
+
+            .explanation {
+                display: none;
+            }
+
+            .panel {
+                right: 12px;
+                bottom: 12px;
+                width: calc(100vw - 24px);
+                padding: 14px;
+            }
+
+            .legend {
+                display: none;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            button {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header class="masthead">
+            <p class="eyebrow">A probabilistic botany</p>
+            <h1>The Latent <em>Grove</em></h1>
+            <p class="explanation">A prompt enters through the roots. At every fork, possible next tokens compete. Temperature reshapes their odds; one path is sampled and becomes the answer.</p>
+        </header>
+
+        <div id="canvas-container" aria-label="Animated generative tree representing token decisions in a language model"></div>
+
+        <aside class="panel" aria-label="Artwork controls">
+            <div class="generated">
+                <span class="micro-label">Sampled completion</span>
+                <div id="sequence" aria-live="polite"></div>
+            </div>
+
+            <div class="control-grid">
+                <div class="control">
+                    <label for="temperature">Temperature <output id="temperature-value">0.8</output></label>
+                    <input id="temperature" type="range" min="0.2" max="1.8" step="0.1" value="0.8">
+                </div>
+                <div class="control">
+                    <label for="depth">Decisions <output id="depth-value">6</output></label>
+                    <input id="depth" type="range" min="4" max="7" step="1" value="6">
+                </div>
+            </div>
+
+            <div class="actions">
+                <button id="regenerate" class="primary" type="button">New growth</button>
+                <button id="pause" type="button">Pause</button>
+                <button id="save" type="button">Save PNG</button>
+            </div>
+        </aside>
+
+        <div class="legend" aria-hidden="true">
+            <span class="selected">Sampled token</span>
+            <span>Other possibilities</span>
+        </div>
+    </main>
+
+    <script>
+        const PALETTE = {
+            emberDeep: '#8E2419',
+            ember: '#B24231',
+            barkDark: '#4E3320',
+            ochre: '#985927',
+            bark: '#755131',
+            copper: '#B07A43',
+            clay: '#987C5B',
+            sand: '#CFAE85',
+            night: '#162734',
+            blue: '#4D6C85',
+            paper: '#EEE3D4'
+        };
+
+        const ART_SCALE = 1.2;
+
+        const TOKEN_POOLS = [
+            ['the', 'each', 'a', 'this'],
+            ['model', 'branch', 'answer', 'forest'],
+            ['weighs', 'grows', 'samples', 'holds'],
+            ['one', 'many', 'another', 'likely'],
+            ['token', 'path', 'word', 'future'],
+            ['at', 'from', 'into', 'through'],
+            ['a time.', 'the roots.', 'once.', 'probability.']
+        ];
+
+        const params = {
+            seed: Math.floor(Math.random() * 900000) + 100000,
+            temperature: 0.8,
+            depth: 6
+        };
+
+        let root;
+        let selectedPath = [];
+        let selectedTokens = [];
+        let paperTexture;
+        let revealStart = 0;
+        let isPaused = false;
+        let pauseStarted = 0;
+
+        class DecisionNode {
+            constructor(x, y, angle, length, level, selected, token = '', probability = 1) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.length = length;
+                this.level = level;
+                this.selected = selected;
+                this.token = token;
+                this.probability = probability;
+                this.children = [];
+
+                const lean = random(-0.16, 0.16);
+                this.endX = x + cos(angle + lean) * length;
+                this.endY = y + sin(angle + lean) * length;
+                this.bend = random(-0.22, 0.22) * length;
+            }
+        }
+
+        function setup() {
+            const canvas = createCanvas(windowWidth, windowHeight);
+            canvas.parent('canvas-container');
+            pixelDensity(min(window.devicePixelRatio || 1, 2));
+            frameRate(40);
+            strokeCap(ROUND);
+            createTexture();
+            growTree();
+            bindControls();
+        }
+
+        function createTexture() {
+            paperTexture = createGraphics(windowWidth, windowHeight);
+            paperTexture.pixelDensity(1);
+            paperTexture.clear();
+            paperTexture.noStroke();
+            randomSeed(9917);
+
+            for (let i = 0; i < windowWidth * windowHeight / 190; i++) {
+                const alpha = random(2, 10);
+                paperTexture.fill(78, 51, 32, alpha);
+                paperTexture.circle(random(windowWidth), random(windowHeight), random(0.4, 1.5));
+            }
+        }
+
+        function growTree() {
+            randomSeed(params.seed);
+            noiseSeed(params.seed);
+            selectedPath = [];
+            selectedTokens = [];
+
+            const mobile = width < 760;
+            const originX = mobile ? width * 0.52 : width * 0.55;
+            const originY = mobile ? height * 0.74 : height * 0.88;
+            const trunkLength = min(width, height) * (mobile ? 0.15 : 0.13) * ART_SCALE;
+            root = new DecisionNode(originX, originY, -HALF_PI, trunkLength, 0, true);
+            selectedPath.push(root);
+            buildChildren(root);
+
+            document.getElementById('sequence').textContent = selectedTokens.join(' ');
+            revealStart = isPaused ? millis() - 10000 : millis();
+            if (isPaused) {
+                pauseStarted = millis();
+                redraw();
+            }
+        }
+
+        function buildChildren(node) {
+            if (node.level >= params.depth) return;
+
+            const childCount = node.level < 2 ? 3 : (random() < 0.68 ? 2 : 3);
+            const logits = Array.from({ length: childCount }, () => random(-1.3, 1.7));
+            const probabilities = softmax(logits, params.temperature);
+            const chosenIndex = node.selected ? sampleIndex(probabilities) : -1;
+            const spread = map(node.level, 0, params.depth, 0.68, 0.34);
+            const pool = shuffled(TOKEN_POOLS[min(node.level, TOKEN_POOLS.length - 1)]);
+
+            for (let i = 0; i < childCount; i++) {
+                const offset = childCount === 1 ? 0 : map(i, 0, childCount - 1, -spread, spread);
+                const jitter = random(-0.09, 0.09);
+                const childSelected = node.selected && i === chosenIndex;
+                const taper = random(0.7, 0.82);
+                const child = new DecisionNode(
+                    node.endX,
+                    node.endY,
+                    node.angle + offset + jitter,
+                    node.length * taper,
+                    node.level + 1,
+                    childSelected,
+                    pool[i % pool.length],
+                    probabilities[i]
+                );
+
+                node.children.push(child);
+                if (childSelected) {
+                    selectedPath.push(child);
+                    selectedTokens.push(child.token);
+                }
+                buildChildren(child);
+            }
+        }
+
+        function softmax(values, temperature) {
+            const scaled = values.map(value => value / temperature);
+            const largest = max(scaled);
+            const exponents = scaled.map(value => Math.exp(value - largest));
+            const total = exponents.reduce((sum, value) => sum + value, 0);
+            return exponents.map(value => value / total);
+        }
+
+        function sampleIndex(probabilities) {
+            let threshold = random();
+            for (let i = 0; i < probabilities.length; i++) {
+                threshold -= probabilities[i];
+                if (threshold <= 0) return i;
+            }
+            return probabilities.length - 1;
+        }
+
+        function shuffled(values) {
+            const copy = [...values];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = floor(random(i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function draw() {
+            drawAtmosphere();
+            drawRoots();
+
+            const elapsed = isPaused ? pauseStarted - revealStart : millis() - revealStart;
+            drawNode(root, elapsed);
+            drawFlowingSignals(elapsed);
+            drawHoverDetail();
+
+            image(paperTexture, 0, 0);
+        }
+
+        function drawAtmosphere() {
+            background(PALETTE.paper);
+
+            const ctx = drawingContext;
+            const glow = ctx.createRadialGradient(width * 0.58, height * 0.58, 20, width * 0.58, height * 0.58, max(width, height) * 0.72);
+            glow.addColorStop(0, 'rgba(207, 174, 133, 0.42)');
+            glow.addColorStop(0.48, 'rgba(77, 108, 133, 0.09)');
+            glow.addColorStop(1, 'rgba(238, 227, 212, 0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, width, height);
+
+            noStroke();
+            fill(78, 51, 32, 12);
+            for (let i = 0; i < 22; i++) {
+                const x = noise(i * 7.1, frameCount * 0.0013) * width;
+                const y = noise(i * 4.9 + 200, frameCount * 0.001) * height;
+                circle(x, y, 1.5 + noise(i) * 3);
+            }
+        }
+
+        function drawRoots() {
+            const sway = isPaused ? 0 : sin(frameCount * 0.012) * 2;
+            push();
+            noFill();
+            for (let i = 0; i < 18; i++) {
+                const side = i % 2 === 0 ? -1 : 1;
+                const reach = map(i, 0, 17, width * 0.07, width * 0.32) * ART_SCALE;
+                const yDrop = randomFor(i, 18, 66) * ART_SCALE;
+                stroke(i % 4 === 0 ? color(PALETTE.ochre) : color(PALETTE.bark), 88);
+                strokeWeight(map(i, 0, 17, 3.2, 0.6) * ART_SCALE);
+                bezier(
+                    root.x, root.y,
+                    root.x + side * reach * 0.18, root.y + yDrop * 0.25,
+                    root.x + side * reach * 0.72, root.y + yDrop + sway,
+                    root.x + side * reach, root.y + yDrop * 0.82
+                );
+            }
+            pop();
+
+            fill(PALETTE.barkDark);
+            noStroke();
+            textFont('DM Mono');
+            textSize(8);
+            textAlign(CENTER);
+            text('PROMPT', root.x, min(height - 14, root.y + 94 * ART_SCALE));
+        }
+
+        function randomFor(index, low, high) {
+            const value = noise(params.seed * 0.001 + index * 0.37);
+            return map(value, 0, 1, low, high);
+        }
+
+        function drawNode(node, elapsed) {
+            const delay = node.level * 310;
+            const growth = constrain((elapsed - delay) / 720, 0, 1);
+            if (growth <= 0) return;
+
+            const end = pointOnBranch(node, easeOutCubic(growth));
+            const baseColor = node.selected ? color(PALETTE.ember) : color(PALETTE.blue);
+            const alpha = node.selected ? 235 : map(node.level, 0, params.depth, 125, 28);
+            const weight = (node.selected
+                ? map(node.level, 0, params.depth, 7.5, 1.7)
+                : map(node.level, 0, params.depth, 3.2, 0.55)) * ART_SCALE;
+
+            noFill();
+            if (node.selected) {
+                stroke(178, 66, 49, 24);
+                strokeWeight(weight * 4.2);
+                drawPartialCurve(node, growth);
+            }
+            stroke(red(baseColor), green(baseColor), blue(baseColor), alpha);
+            strokeWeight(weight);
+            drawPartialCurve(node, growth);
+
+            if (growth === 1) {
+                drawJoint(node, end.x, end.y);
+                for (const child of node.children) drawNode(child, elapsed);
+            }
+        }
+
+        function drawPartialCurve(node, progress) {
+            const steps = max(2, floor(14 * progress));
+            beginShape();
+            for (let i = 0; i <= steps; i++) {
+                const point = pointOnBranch(node, progress * i / steps);
+                vertex(point.x, point.y);
+            }
+            endShape();
+        }
+
+        function pointOnBranch(node, t) {
+            const control1X = lerp(node.x, node.endX, 0.34) + cos(node.angle + HALF_PI) * node.bend;
+            const control1Y = lerp(node.y, node.endY, 0.34) + sin(node.angle + HALF_PI) * node.bend;
+            const control2X = lerp(node.x, node.endX, 0.72) - cos(node.angle + HALF_PI) * node.bend * 0.35;
+            const control2Y = lerp(node.y, node.endY, 0.72) - sin(node.angle + HALF_PI) * node.bend * 0.35;
+            return {
+                x: bezierPoint(node.x, control1X, control2X, node.endX, t),
+                y: bezierPoint(node.y, control1Y, control2Y, node.endY, t)
+            };
+        }
+
+        function drawJoint(node, x, y) {
+            if (node.level === 0) return;
+
+            if (node.children.length === 0) {
+                const leafColor = node.selected ? color(PALETTE.ember) : color(node.level % 2 ? PALETTE.clay : PALETTE.copper);
+                const breath = isPaused ? 1 : 1 + sin(frameCount * 0.024 + x * 0.03) * 0.12;
+                push();
+                translate(x, y);
+                rotate(node.angle + 0.7);
+                noStroke();
+                fill(red(leafColor), green(leafColor), blue(leafColor), node.selected ? 220 : 100);
+                ellipse(0, 0, 11 * breath * ART_SCALE, 4.5 * breath * ART_SCALE);
+                pop();
+                return;
+            }
+
+            if (node.selected) {
+                noStroke();
+                fill(PALETTE.emberDeep);
+                circle(x, y, 5.5 * ART_SCALE);
+                fill(PALETTE.ember);
+                circle(x, y, 2.4 * ART_SCALE);
+
+                push();
+                translate(x + 8, y - 9);
+                textFont('DM Mono');
+                textSize(8);
+                textAlign(LEFT, BOTTOM);
+                noStroke();
+                fill(78, 51, 32, 190);
+                text(node.token, 0, 0);
+                pop();
+            }
+        }
+
+        function drawFlowingSignals(elapsed) {
+            if (selectedPath.length < 2 || elapsed < 500) return;
+
+            const phase = isPaused ? 0.45 : (frameCount * 0.009) % 1;
+            for (let i = 0; i < selectedPath.length; i++) {
+                const node = selectedPath[i];
+                const t = (phase + i * 0.19) % 1;
+                const point = pointOnBranch(node, t);
+                noStroke();
+                fill(178, 66, 49, 34);
+                circle(point.x, point.y, 13 * ART_SCALE);
+                fill(PALETTE.emberDeep);
+                circle(point.x, point.y, 2.2 * ART_SCALE);
+            }
+        }
+
+        function drawHoverDetail() {
+            const node = nearestSelectedFork(mouseX, mouseY);
+            if (!node) return;
+
+            const boxWidth = 138;
+            const lineHeight = 17;
+            const boxHeight = node.children.length * lineHeight + 28;
+            const x = constrain(node.endX + 16, 12, width - boxWidth - 12);
+            const y = constrain(node.endY - boxHeight / 2, 12, height - boxHeight - 12);
+
+            noStroke();
+            fill(238, 227, 212, 244);
+            rect(x, y, boxWidth, boxHeight);
+            stroke(78, 51, 32, 70);
+            strokeWeight(1);
+            noFill();
+            rect(x, y, boxWidth, boxHeight);
+
+            noStroke();
+            textFont('DM Mono');
+            textSize(8);
+            textAlign(LEFT, CENTER);
+            fill(117, 81, 49);
+            text('NEXT TOKEN', x + 10, y + 13);
+
+            node.children.forEach((child, index) => {
+                fill(child.selected ? color(PALETTE.emberDeep) : color(PALETTE.bark));
+                text(child.token, x + 10, y + 31 + index * lineHeight);
+                textAlign(RIGHT, CENTER);
+                text(`${round(child.probability * 100)}%`, x + boxWidth - 10, y + 31 + index * lineHeight);
+                textAlign(LEFT, CENTER);
+            });
+        }
+
+        function nearestSelectedFork(x, y) {
+            let nearest = null;
+            let nearestDistance = 34;
+            for (const node of selectedPath) {
+                if (node.children.length === 0) continue;
+                const distance = dist(x, y, node.endX, node.endY);
+                if (distance < nearestDistance) {
+                    nearest = node;
+                    nearestDistance = distance;
+                }
+            }
+            return nearest;
+        }
+
+        function easeOutCubic(value) {
+            return 1 - pow(1 - value, 3);
+        }
+
+        function bindControls() {
+            const temperature = document.getElementById('temperature');
+            const depth = document.getElementById('depth');
+            const pauseButton = document.getElementById('pause');
+
+            temperature.addEventListener('input', event => {
+                params.temperature = Number(event.target.value);
+                document.getElementById('temperature-value').textContent = params.temperature.toFixed(1);
+                params.seed += 1;
+                growTree();
+            });
+
+            depth.addEventListener('input', event => {
+                params.depth = Number(event.target.value);
+                document.getElementById('depth-value').textContent = params.depth;
+                growTree();
+            });
+
+            document.getElementById('regenerate').addEventListener('click', () => {
+                params.seed = Math.floor(Math.random() * 900000) + 100000;
+                growTree();
+            });
+
+            pauseButton.addEventListener('click', () => {
+                isPaused = !isPaused;
+                pauseButton.textContent = isPaused ? 'Resume' : 'Pause';
+                if (isPaused) {
+                    pauseStarted = millis();
+                    noLoop();
+                } else {
+                    revealStart += millis() - pauseStarted;
+                    loop();
+                }
+            });
+
+            document.getElementById('save').addEventListener('click', () => {
+                saveCanvas(`latent-grove-${params.seed}`, 'png');
+            });
+        }
+
+        function windowResized() {
+            resizeCanvas(windowWidth, windowHeight);
+            createTexture();
+            growTree();
+        }
+    </script>
+</body>
+</html>

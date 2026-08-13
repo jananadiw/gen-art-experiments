@@ -2,6 +2,8 @@
 
 A realistic social dynamics simulation showing how people naturally form connections, conversations, and communities at events.
 
+This repository also includes **The Latent Grove**, a p5.js artwork that represents language-model token sampling as a living decision tree. Open `llm-decision-forest.html` to explore it.
+
 ![Preview](preview.png)
 
 ## Overview
